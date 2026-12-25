@@ -1,0 +1,18 @@
+name: Now
+# The site starts this when someone waits for a fare it does not know yet.
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: now
+jobs:
+  now:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: php courier.php now
+        env:
+          NAULO_URL: ${{ secrets.NAULO_URL }}
+          COLLECTOR_SECRET: ${{ secrets.COLLECTOR_SECRET }}
+          AVIASALES_TOKEN: ${{ secrets.AVIASALES_TOKEN }}
+          IGNAV_KEY: ${{ secrets.IGNAV_KEY }}

@@ -1,0 +1,18 @@
+name: Collect
+# The site starts this every hour.
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: collect
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v5
+      - run: php courier.php batch
+        env:
+          NAULO_URL: ${{ secrets.NAULO_URL }}
+          COLLECTOR_SECRET: ${{ secrets.COLLECTOR_SECRET }}
+          AVIASALES_TOKEN: ${{ secrets.AVIASALES_TOKEN }}
+          IGNAV_KEY: ${{ secrets.IGNAV_KEY }}

@@ -1,11 +1,11 @@
-name: probe
-on: workflow_dispatch
+name: Tests
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  probe:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - run: php -v && php probe.php
+      - run: php tests/run.php

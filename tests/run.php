@@ -99,9 +99,70 @@ $refusal = function (int $status, int $after = 0): array {
 };
 same([[1, 600], [1, 3600], [1, 21600]], [$refusal(429), $refusal(429, 3600), $refusal(403)], 'the first refusal ends the questions');
 
-$rest = new Rest;
-same([true, 600, false, true], [$rest->over('kiwi'), $rest->refused('kiwi', 600), $rest->over('kiwi'), $rest->over('ignav')], 'only the source that refused rests');
-same([1200, 2400, 4800, 9600, 19200, 21600, 21600], array_map(fn () => $rest->refused('kiwi', 600), range(1, 7)), 'each refusal in a row doubles the rest, up to six hours');
-same(90000, $rest->refused('kiwi', 90000), 'never shorter than the source asked for');
-$rest->answered('kiwi');
-same(600, $rest->refused('kiwi', 600), 'an answer starts the count again');
+/** The site: hands out questions once and keeps what is delivered. */
+class FakeSite extends Webhook
+{
+    /** @var list<array<string, mixed>> */
+    public array $got = [];
+
+    public int $down = 0;
+
+    public function __construct(private array $lookups, private int $perHour = 500) {}
+
+    public function send(string $path, array $data): array
+    {
+        if ($this->down-- > 0) {
+            throw new RuntimeException('asleep');
+        }
+        if ($path === 'hooks/lookups') {
+            $give = $this->lookups;
+            $this->lookups = [];
+
+            return ['lookups' => $give, 'interval_ms' => 1000, 'per_hour' => $this->perHour];
+        }
+        $this->got[] = $data;
+
+        return ['stored' => 1];
+    }
+}
+foreach (['MINUTES' => 50, 'SPARE' => 60, 'TOGETHER' => 60, 'IDLE' => 75, 'LONGEST' => 600] as $name => $value) {
+    define($name, $value);
+}
+$ask = fn (int $n) => array_map(fn ($i) => ['id' => $i, 'source' => 'kiwi', 'kind' => 'explore', 'params' => []], range(1, $n));
+$source = fn (Http $http, int $refuseAt = 0) => new class($http, $refuseAt)
+{
+    public function __construct(private Http $http, private int $refuseAt) {}
+
+    public function answer(): array
+    {
+        if (++$this->http->asked === $this->refuseAt) {
+            throw new SlowDown(600, 'kiwi answered 429');
+        }
+
+        return ['fares' => [], 'places' => ['ATH' => 'Athens']];
+    }
+};
+$slept = [];
+$run = function (FakeSite $site, int $refuseAt = 0, int $seconds = 60) use ($source, &$slept): array {
+    $http = new Http;
+    $courier = new Courier($http, $site, ['kiwi' => $source($http, $refuseAt)], function (int $s) use (&$slept) {
+        $slept[] = $s;
+    });
+    $courier->wait = 0;
+    ob_start();
+    $code = $courier->batch(time() + $seconds);
+    ob_end_clean();
+
+    return [$code, array_map(fn ($d) => [count($d['answers']), $d['questions'], count($d['release'] ?? []), $d['refused'] ?? 0, $d['last'] ?? false], $site->got)];
+};
+same([0, [[60, 60, 0, 0, false], [60, 60, 0, 0, false], [10, 10, 0, 0, true]]], $run(new FakeSite($ask(130))), 'a batch comes in parts, the last one marked');
+same([0, [[40, 40, 90, 0, true]]], $run(new FakeSite($ask(130), 100)), 'the hourly limit holds, the rest is given back');
+same([0, [[60, 60, 0, 0, false], [4, 5, 66, 600, true]]], $run(new FakeSite($ask(130)), 65), 'a refusal too long for this hour is reported');
+same([0, [[60, 60, 0, 0, false], [4, 5, 0, 0, false], [60, 60, 0, 0, false], [6, 6, 0, 0, true]]], $run(new FakeSite($ask(130)), 65, 3000), 'after a short rest it goes on');
+same([600], $slept, 'as long as the source asked for');
+same([0, [[0, 0, 3, 0, true]]], $run(new FakeSite($ask(3)), 0, -1), 'out of time');
+$site = new FakeSite($ask(2));
+$site->down = 3;
+same([0, [[2, 2, 0, 0, true]]], $run($site), 'a site that wakes up slowly');
+$site->down = 9;
+same(1, $run($site)[0], 'a site that is down fails the run');

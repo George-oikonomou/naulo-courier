@@ -15,7 +15,7 @@ class Webhook
             'X-Naulo-Signature: '.hash_hmac('sha256', "$time.$path.$body", $this->secret),
         ]);
         if ($status !== 200) {
-            throw new RuntimeException("$path answered $status ".substr($text, 0, 200));
+            throw new RuntimeException("answered $status");
         }
 
         return json_decode($text, true, 64, JSON_THROW_ON_ERROR);
