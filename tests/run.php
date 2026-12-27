@@ -68,6 +68,11 @@ $got = (new Kiwi($http))->answer('steal', ['from' => 'ATH', 'to' => 'anywhere', 
 $asked = json_decode($http->sent[0], true)['params']['arguments'];
 same([24, '31/10/2027', 35, true], [(int) $got['fares'][0]['price'], $asked['departureDateTo'], $asked['price_to'], $asked['one_for_city']], 'the lowest fares of a month');
 
+$http = new FakeHttp($kiwi(array_fill(0, 15, itinerary('FCO', 24)), [itinerary('LHR', 90)]));
+$got = (new Kiwi($http))->answer('everywhere', ['from' => 'JMK', 'to' => 'anywhere', 'date' => '2027-07-01', 'until' => '2027-07-31', 'pages' => 6]);
+[$one, $two] = array_map(fn ($s) => json_decode($s, true)['params']['arguments'], $http->sent);
+same([16, 24, '31/07/2027', true], [count($got['fares']), $two['price_from'], $one['departureDateTo'], $one['one_for_city']], 'a month of everywhere, page after page');
+
 $http = new FakeHttp($kiwi([itinerary('FCO', 41)], [itinerary('FCO', 62)], [itinerary('FCO', 41)]));
 $route = ['from' => 'ATH', 'to' => 'FCO', 'date' => '2027-02-01', 'until' => '2027-02-05', 'cabin' => 'economy'];
 $kiwis = new Kiwi($http);

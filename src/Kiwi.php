@@ -41,6 +41,7 @@ class Kiwi
                 'flyFrom' => $p['from'], 'flyTo' => $p['to'], 'departureDate' => $this->date(max($p['date'], gmdate('Y-m-d', time() + 86400))),
                 'departureDateTo' => $this->date($p['until']), 'cabinClass' => self::CABINS[$p['cabin']], 'sort' => 'price',
             ]), $p['cabin'])],
+            'everywhere' => ['fares' => $this->everywhere($p)],
             'steal' => ['fares' => $this->fares($this->search([
                 'flyFrom' => $p['from'], 'flyTo' => $p['to'], 'departureDate' => $this->date(max($p['date'], gmdate('Y-m-d', time() + 86400))),
                 'departureDateTo' => $this->date($p['until']), 'price_to' => $p['max'], 'sort' => 'price',
@@ -61,6 +62,29 @@ class Kiwi
         for ($page = 0; $page < ($p['pages'] ?? 1); $page++) {
             $list = $this->search(['flyFrom' => $p['from'], 'flyTo' => 'anywhere', 'departureDate' => $this->date($p['date']), 'one_for_city' => true, 'sort' => 'price']
                 + ($page ? ['price_from' => $from, 'max_sector_stopovers' => 0] : []));
+            $all = [...$all, ...$this->fares($list, 'economy')];
+            $last = $list ? (int) floor(max(array_column($list, 'price'))) : 0;
+            if (count($list) < self::PER_PAGE || $last <= $from) {
+                break;
+            }
+            $from = $last;
+        }
+
+        return $all;
+    }
+
+    /**
+     * The lowest fare to each city in a month: of a list of airports, or anywhere, some pages deep.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function everywhere(array $p): array
+    {
+        $all = [];
+        $from = 0;
+        for ($page = 0; $page < ($p['pages'] ?? 1); $page++) {
+            $list = $this->search(['flyFrom' => $p['from'], 'flyTo' => $p['to'], 'departureDate' => $this->date(max($p['date'], gmdate('Y-m-d', time() + 86400))), 'departureDateTo' => $this->date($p['until']),
+                'one_for_city' => true, 'sort' => 'price'] + ($page ? ['price_from' => $from] : []));
             $all = [...$all, ...$this->fares($list, 'economy')];
             $last = $list ? (int) floor(max(array_column($list, 'price'))) : 0;
             if (count($list) < self::PER_PAGE || $last <= $from) {
