@@ -25,6 +25,7 @@ class Ignav
             }
             $links = array_filter($options[0]['links'] ?? [], fn ($l) => ! empty($l['url']));
             usort($links, fn ($a, $b) => ($euro($a) ? $a['price']['amount'] : INF) <=> ($euro($b) ? $b['price']['amount'] : INF));
+            fwrite(STDERR, 'ignav: '.json_encode(array_map(fn ($o) => [$o['legs'] ?? null, array_map(fn ($l) => [$l['provider_name'] ?? null, $l['fare_name'] ?? null, $l['price'] ?? null, parse_url($l['url'] ?? '', PHP_URL_SCHEME), parse_url($l['url'] ?? '', PHP_URL_HOST), strlen($l['url'] ?? '')], $o['links'] ?? [])], array_slice($options, 0, 4))).', '.count($options)." options\n");
             if (count($options) !== 1 || ! $links) { // more than one: several purchases, so not one price
                 continue;
             }
