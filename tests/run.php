@@ -68,6 +68,16 @@ $got = (new Kiwi($http))->answer('steal', ['from' => 'ATH', 'to' => 'anywhere', 
 $asked = json_decode($http->sent[0], true)['params']['arguments'];
 same([24, '31/10/2027', 35, true], [(int) $got['fares'][0]['price'], $asked['departureDateTo'], $asked['price_to'], $asked['one_for_city']], 'the lowest fares of a month');
 
+$http = new FakeHttp($kiwi([itinerary('FCO', 41)], [itinerary('FCO', 62)], [itinerary('FCO', 41)]));
+$route = ['from' => 'ATH', 'to' => 'FCO', 'date' => '2027-02-01', 'until' => '2027-02-05', 'cabin' => 'economy'];
+$kiwis = new Kiwi($http);
+[$without, $with] = $kiwis->answer('route', $route + ['bag' => 'checked'])['fares'];
+$plain = $kiwis->answer('route', $route)['fares'][0];
+[$first, $asked, $then] = array_map(fn ($s) => json_decode($s, true)['params']['arguments'], $http->sent);
+same([[0], [1], 'checked', false], [$asked['adults_hand_bags'], $asked['adults_hold_bags'], $with['bag'], isset($with['cabin_bags'])], 'a price with a bag in it says so');
+same([41, false, false], [(int) $without['price'], isset($without['bag']), isset($first['adults_hold_bags'])], 'and the one without comes along');
+same([false, false, 0], [isset($then['adults_hold_bags']), isset($plain['bag']), $plain['cabin_bags']], 'the next question is without one again');
+
 $got = (new Feed(new FakeHttp(["<rss><channel><item><title>Rome \x0B €20</title><link>https://a.b/x?utm=1</link><pubDate>Thu, 24 Dec 2026 10:00:00 +0000</pubDate></item></channel></rss>"]), 'https://a.b/feed'))->answer();
 same('https://a.b/x', $got['deals'][0]['url'], 'a feed with a broken character');
 

@@ -13,13 +13,29 @@ class Kiwi
     /** @var array<string, string> */
     private array $airlines = [];
 
+    /** "cabin" or "checked" when prices should have that bag in them. */
+    private string $bag = '';
+
     public function __construct(private Http $http) {}
 
     /** @param array<string, mixed> $p @return array<string, mixed> */
     public function answer(string $kind, array $p): array
     {
         $this->places = $this->airlines = [];
-        $out = match ($kind) {
+        // With a bag, the price without one is asked too: only the two together tell what the bag costs.
+        $out = [];
+        foreach (array_unique(['', $p['bag'] ?? '']) as $this->bag) {
+            $out = array_merge_recursive($out, $this->ask($kind, $p));
+        }
+        $this->bag = '';
+
+        return $out + ['places' => $this->places, 'airlines' => $this->airlines];
+    }
+
+    /** @param array<string, mixed> $p @return array<string, list<array<string, mixed>>> */
+    private function ask(string $kind, array $p): array
+    {
+        return match ($kind) {
             'explore' => ['fares' => $this->explore($p)],
             'route' => ['fares' => $this->fares($this->search([
                 'flyFrom' => $p['from'], 'flyTo' => $p['to'], 'departureDate' => $this->date(max($p['date'], gmdate('Y-m-d', time() + 86400))),
@@ -31,8 +47,6 @@ class Kiwi
             ] + ($p['to'] === 'anywhere' ? ['one_for_city' => true] : [])), 'economy')],
             'getaway' => ['getaways' => $this->getaways($p)],
         };
-
-        return $out + ['places' => $this->places, 'airlines' => $this->airlines];
     }
 
     /**
@@ -71,7 +85,7 @@ class Kiwi
                 $back = $this->leg($i['inbound'] ?? null);
                 if ($out && $back) {
                     $rows[] = ['from' => $out['from'], 'to' => $out['to'], 'date' => substr($out['departs'], 0, 10), 'back' => substr($back['departs'], 0, 10), 'price' => $i['price'],
-                        'stops' => max($out['stops'], $back['stops']), 'airline' => $out['airline'], 'url' => $i['bookingUrl']];
+                        'stops' => max($out['stops'], $back['stops']), 'airline' => $out['airline'], 'url' => $i['bookingUrl']] + $this->bags($i);
                 }
             }
             $last = $list ? (int) floor(max(array_column($list, 'price'))) : 0;
@@ -95,12 +109,17 @@ class Kiwi
                 continue;
             }
             if ($leg = $this->leg($i['outbound'] ?? null)) {
-                $rows[] = $leg + ['date' => substr($leg['departs'], 0, 10), 'cabin' => $cabin, 'price' => $i['price'], 'url' => $i['bookingUrl'],
-                    'cabin_bags' => $i['baggage']['cabinBag'] ?? null, 'checked_bags' => $i['baggage']['checkedBag'] ?? null];
+                $rows[] = $leg + ['date' => substr($leg['departs'], 0, 10), 'cabin' => $cabin, 'price' => $i['price'], 'url' => $i['bookingUrl']] + $this->bags($i);
             }
         }
 
         return $rows;
+    }
+
+    /** @return array<string, mixed> a price with a bag says so, or the site would take it for the plain one */
+    private function bags(array $i): array
+    {
+        return $this->bag ? ['bag' => $this->bag] : ['cabin_bags' => $i['baggage']['cabinBag'] ?? null, 'checked_bags' => $i['baggage']['checkedBag'] ?? null];
     }
 
     /** @return array<string, mixed>|null */
@@ -125,6 +144,7 @@ class Kiwi
     /** @return list<array<string, mixed>> */
     private function search(array $arguments): array
     {
+        $arguments += $this->bag ? ['adults_hand_bags' => [(int) ($this->bag === 'cabin')], 'adults_hold_bags' => [(int) ($this->bag === 'checked')]] : [];
         $body = json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'search-flight', 'arguments' => $arguments + ['currency' => 'EUR']]]);
         $text = $this->http->post('https://mcp.kiwi.com', $body, ['Content-Type: application/json', 'Accept: application/json, text/event-stream']);
         $result = preg_match('/^data: (.+)$/m', $text, $m) ? json_decode($m[1], true)['result'] ?? null : null;
