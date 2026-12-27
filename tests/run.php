@@ -92,6 +92,18 @@ $got = $fare([]);
 same(['2026-12-24', '2027-01-22T07:55:00', 1025], [$got['seen'], $got['arrives'], $got['minutes']], 'a stop counts with its wait, and a price has the day it was found');
 same([null, 185], [$fare(['link' => '/search/x'])['minutes'], $fare(['link' => '/search/x', 'transfers' => 0])['minutes']], 'without the link only a direct flight has a time');
 
+$leg = ['marketing_carrier_code' => 'A3', 'flight_number' => '608', 'departure_airport' => 'ATH', 'arrival_airport' => 'LHR', 'departure_time_local' => '2027-01-17T19:10:00', 'arrival_time_local' => '2027-01-17T21:15:00'];
+$trip = fn (string $id, int $price, string $currency) => ['ignav_id' => $id, 'price' => ['amount' => $price, 'currency' => $currency], 'outbound' => ['duration_minutes' => 245, 'segments' => [$leg]], 'bags' => ['carry_on' => 1]];
+$sold = fn (int $amount) => ['legs' => ['outbound'], 'links' => [['url' => 'aegeanair.com/x', 'price' => ['amount' => $amount, 'currency' => 'EUR']]]];
+$day = ['from' => 'ATH', 'to' => 'LHR', 'date' => '2027-01-17', 'until' => '2027-01-17', 'cabin' => 'economy'];
+$http = new FakeHttp([json_encode(['itineraries' => [$trip('dear', 120, 'EUR'), $trip('low', 84, 'EUR'), $trip('dollars', 50, 'USD')]]), json_encode(['booking_options' => [$sold(86)]]), json_encode(['itineraries' => [$trip('dollars', 50, 'USD')]]), json_encode(['itineraries' => [$trip('low', 84, 'EUR')]]), json_encode(['booking_options' => [$sold(0)]])]);
+$ignav = new Ignav($http, 'key');
+$got = $ignav->answer('route', $day)['fares'][0];
+same(['GR', 'low'], [json_decode($http->sent[0], true)['market'], json_decode($http->sent[1], true)['ignav_id']], 'Ignav is asked for euros, and for the link of the lowest fare');
+same([86, 'https://aegeanair.com/x', 'A3608', 0, 1], [$got['price'], $got['url'], $got['segments'][0]['flight'], $got['stops'], $got['cabin_bags']], 'its fare');
+same([[], 3], [$ignav->answer('route', $day)['fares'], count($http->sent)], 'dollars are no fare and cost no second call');
+same(84, $ignav->answer('route', $day)['fares'][0]['price'], 'a link without a price has the price of the search');
+
 /** Says no with a status, and counts how often it was asked. */
 class RefusingHttp extends Http
 {
