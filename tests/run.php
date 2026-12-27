@@ -92,6 +92,14 @@ $got = $fare([]);
 same(['2026-12-24', '2027-01-22T07:55:00', 1025], [$got['seen'], $got['arrives'], $got['minutes']], 'a stop counts with its wait, and a price has the day it was found');
 same([null, 185], [$fare(['link' => '/search/x'])['minutes'], $fare(['link' => '/search/x', 'transfers' => 0])['minutes']], 'without the link only a direct flight has a time');
 
+$http = new FakeHttp(array_fill(0, 3, json_encode(['data' => [['link' => str_replace('24122026', '01122026', $link)] + $row, ['destination_airport' => 'LHR', 'link' => str_replace('24122026', gmdate('dmY'), $link)] + $row]])));
+$sales = new Aviasales($http, 'token');
+$got = $sales->answer('everywhere', ['from' => 'ATH', 'date' => '2027-01-01', 'until' => '2027-01-31'])['fares'];
+$sales->answer('everywhere', ['to' => 'ATH', 'date' => '2027-01-21', 'until' => '2027-01-21']);
+$query = function (string $url) { parse_str(parse_url($url, PHP_URL_QUERY), $q); return [$q['origin'] ?? null, $q['destination'] ?? null, $q['departure_at'], $q['unique']]; };
+same([['ATH', null, '2027-01', 'true'], [null, 'ATH', '2027-01-21', 'true']], array_map($query, $http->sent), 'every place in one question');
+same(['LHR'], array_column($got, 'to'), 'prices too old to show are left out');
+
 $leg = ['marketing_carrier_code' => 'A3', 'marketing_carrier_name' => 'Aegean', 'flight_number' => '608', 'departure_airport' => 'ATH', 'arrival_airport' => 'LHR', 'departure_time_local' => '2027-01-17T19:10:00', 'arrival_time_local' => '2027-01-17T21:15:00'];
 $trip = fn (string $id, int $price, string $currency) => ['ignav_id' => $id, 'price' => ['amount' => $price, 'currency' => $currency], 'outbound' => ['duration_minutes' => 245, 'segments' => [$leg]], 'bags' => ['carry_on' => 1]];
 $sold = fn (int $amount) => ['legs' => ['outbound'], 'links' => [['url' => 'aegeanair.com/x', 'price' => ['amount' => $amount, 'currency' => 'EUR']]]];
@@ -157,7 +165,7 @@ class FakeSite extends Webhook
         return ['stored' => 1];
     }
 }
-foreach (['MINUTES' => 50, 'SPARE' => 60, 'TOGETHER' => 60, 'IDLE' => 75, 'LONGEST' => 600] as $name => $value) {
+foreach (['MANY' => 1500, 'MINUTES' => 50, 'SPARE' => 60, 'TOGETHER' => 60, 'IDLE' => 75, 'LONGEST' => 600] as $name => $value) {
     define($name, $value);
 }
 $ask = fn (int $n) => array_map(fn ($i) => ['id' => $i, 'source' => 'kiwi', 'kind' => 'explore', 'params' => []], range(1, $n));
@@ -174,6 +182,12 @@ $source = fn (Http $http, int $refuseAt = 0) => new class($http, $refuseAt)
         return ['fares' => [], 'places' => ['ATH' => 'Athens']];
     }
 };
+$http = new Http;
+$full = new FakeSite($ask(5));
+ob_start();
+(new Courier($http, $full, ['kiwi' => new class { public function answer(): array { return ['fares' => array_fill(0, 800, [])]; } }]))->batch(time() + 60);
+ob_end_clean();
+same([2, 2, 1], array_map(fn ($d) => count($d['answers']), $full->got), 'a delivery holds no more than the site can store in time');
 $slept = [];
 $run = function (FakeSite $site, int $refuseAt = 0, int $seconds = 60) use ($source, &$slept): array {
     $http = new Http;

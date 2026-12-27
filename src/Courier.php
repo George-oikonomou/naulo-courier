@@ -83,13 +83,15 @@ class Courier
     {
         $delivery = ['id' => self::uuid(), 'source' => $key, 'questions' => 0, 'answers' => [], 'places' => [], 'airlines' => []];
         $before = $this->http->asked;
-        while ($todo && count($delivery['answers']) < $most && ! $over()) {
+        $fares = 0;
+        while ($todo && count($delivery['answers']) < $most && $fares < MANY && ! $over()) {
             try {
                 $answer = $this->sources[$key]->answer($todo[0]['kind'], $todo[0]['params']);
                 $delivery['places'] += $answer['places'] ?? [];
                 $delivery['airlines'] += $answer['airlines'] ?? [];
                 unset($answer['places'], $answer['airlines']);
                 $delivery['answers'][] = ['id' => $todo[0]['id']] + $answer;
+                $fares += count($answer['fares'] ?? []);
             } catch (SlowDown $e) {
                 self::say($e->getMessage());
                 $delivery['refused'] = $e->seconds; // the site decides how long it rests

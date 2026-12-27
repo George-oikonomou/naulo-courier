@@ -12,6 +12,7 @@ require __DIR__.'/src/autoload.php';
 const MINUTES = 50;     // of asking in a batch; the next one starts within the hour
 const SPARE = 60;       // questions an hour left for people who wait
 const TOGETHER = 60;    // answers in one delivery
+const MANY = 1500;      // fares after which a delivery is full, so the site can store it in time
 const IDLE = 75;        // seconds without a question before "now" ends
 const LONGEST = 600;    // seconds "now" lasts at most
 

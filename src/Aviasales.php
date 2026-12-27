@@ -8,21 +8,40 @@ class Aviasales
     /** @param array<string, mixed> $p @return array<string, mixed> */
     public function answer(string $kind, array $p): array
     {
+        if ($kind === 'everywhere') {
+            return ['fares' => $this->everywhere($p)];
+        }
         $rows = [];
         foreach (array_unique([substr($p['date'], 0, 7), substr($p['until'], 0, 7)]) as $month) {
-            $data = json_decode($this->http->get('https://api.travelpayouts.com/aviasales/v3/prices_for_dates?'.http_build_query([
-                'origin' => $p['from'], 'destination' => $p['to'], 'departure_at' => $month, 'one_way' => 'true', 'currency' => 'eur', 'sorting' => 'price', 'limit' => 300,
-            ]), ["X-Access-Token: $this->token"]), true);
-            foreach ($data['data'] ?? [] as $f) {
-                $day = substr($f['departure_at'], 0, 10);
-                if ($day >= $p['date'] && $day <= $p['until']) {
-                    $rows[] = $this->ticket($f) + ['from' => $f['origin_airport'], 'to' => $f['destination_airport'], 'date' => $day, 'cabin' => 'economy', 'price' => $f['price'], 'url' => 'https://www.aviasales.com'.$f['link'],
-                        'stops' => $f['transfers'], 'minutes' => $f['duration_to'] ?? null, 'airline' => $f['airline'], 'departs' => $f['departure_at']];
-                }
-            }
+            array_push($rows, ...$this->ask(['origin' => $p['from'], 'destination' => $p['to'], 'departure_at' => $month, 'limit' => 300], $p));
         }
 
         return ['fares' => $rows];
+    }
+
+    /** The lowest fare from (or to) one airport and every place they know, on a day or in a month. Older ones than the site shows stay here. */
+    private function everywhere(array $p): array
+    {
+        $side = isset($p['from']) ? ['origin' => $p['from']] : ['destination' => $p['to']];
+        $rows = $this->ask($side + ['departure_at' => $p['date'] === $p['until'] ? $p['date'] : substr($p['date'], 0, 7), 'unique' => 'true', 'limit' => 1000], $p);
+
+        return array_values(array_filter($rows, fn ($f) => ($f['seen'] ?? '9') >= gmdate('Y-m-d', time() - 3 * 86400)));
+    }
+
+    /** @param array<string, mixed> $query @param array<string, mixed> $p @return list<array<string, mixed>> */
+    private function ask(array $query, array $p): array
+    {
+        $rows = [];
+        $data = json_decode($this->http->get('https://api.travelpayouts.com/aviasales/v3/prices_for_dates?'.http_build_query($query + ['one_way' => 'true', 'currency' => 'eur', 'sorting' => 'price']), ["X-Access-Token: $this->token"]), true);
+        foreach ($data['data'] ?? [] as $f) {
+            $day = substr($f['departure_at'], 0, 10);
+            if ($day >= $p['date'] && $day <= $p['until']) {
+                $rows[] = $this->ticket($f) + ['from' => $f['origin_airport'], 'to' => $f['destination_airport'], 'date' => $day, 'cabin' => 'economy', 'price' => $f['price'], 'url' => 'https://www.aviasales.com'.$f['link'],
+                    'stops' => $f['transfers'], 'minutes' => $f['duration_to'] ?? null, 'airline' => $f['airline'], 'departs' => $f['departure_at']];
+            }
+        }
+
+        return $rows;
     }
 
     /**
