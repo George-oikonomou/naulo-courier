@@ -84,6 +84,14 @@ same('https://a.b/x', $got['deals'][0]['url'], 'a feed with a broken character')
 $got = (new Aviasales(new FakeHttp([json_encode(['data' => [['origin_airport' => 'ATH', 'destination_airport' => 'FCO', 'departure_at' => '2027-02-02T08:00:00+02:00', 'price' => 41, 'link' => '/search/x', 'transfers' => 0, 'airline' => 'A3'], ['origin_airport' => 'ATH', 'destination_airport' => 'FCO', 'departure_at' => '2027-02-20T08:00:00+02:00', 'price' => 30, 'link' => '/search/y', 'transfers' => 0, 'airline' => 'A3']]])]), 'token'))->answer('route', ['from' => 'ATH', 'to' => 'FCO', 'date' => '2027-02-01', 'until' => '2027-02-05']);
 same([41], array_column($got['fares'], 'price'), 'only the days that were asked');
 
+$link = '/search/ATH2101FCO1?t=W418005466001800604500001025ATHTIAFCO_04e5_4255&search_date=24122026';
+$row = ['origin_airport' => 'ATH', 'destination_airport' => 'FCO', 'departure_at' => '2027-01-21T15:50:00+02:00', 'price' => 48, 'link' => $link, 'transfers' => 1, 'duration_to' => 185, 'airline' => 'W4'];
+$days = ['from' => 'ATH', 'to' => 'FCO', 'date' => '2027-01-21', 'until' => '2027-01-21'];
+$fare = fn (array $more) => (new Aviasales(new FakeHttp([json_encode(['data' => [$more + $row]])]), 'token'))->answer('route', $days)['fares'][0];
+$got = $fare([]);
+same(['2026-12-24', '2027-01-22T07:55:00', 1025], [$got['seen'], $got['arrives'], $got['minutes']], 'a stop counts with its wait, and a price has the day it was found');
+same([null, 185], [$fare(['link' => '/search/x'])['minutes'], $fare(['link' => '/search/x', 'transfers' => 0])['minutes']], 'without the link only a direct flight has a time');
+
 /** Says no with a status, and counts how often it was asked. */
 class RefusingHttp extends Http
 {

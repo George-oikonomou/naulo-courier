@@ -22,6 +22,7 @@ if (! $site || strlen($secret) < 32) {
     exit(1);
 }
 $http = new Http;
+$only = (string) getenv('ONLY'); // one source alone, so a slow one does not take the time of another
 $courier = new Courier($http, new Webhook($http, $site, $secret), array_filter([
     'fly4free' => new Feed($http, 'https://www.fly4free.com/feed/'),
     'travelfree' => new Feed($http, 'https://travelfree.info/feed/'),
@@ -30,7 +31,7 @@ $courier = new Courier($http, new Webhook($http, $site, $secret), array_filter([
     'aviasales' => getenv('AVIASALES_TOKEN') ? new Aviasales($http, getenv('AVIASALES_TOKEN')) : null,
     'ignav' => getenv('IGNAV_KEY') ? new Ignav($http, getenv('IGNAV_KEY')) : null,
     'kiwi' => new Kiwi($http),
-]));
+], fn ($source, $key) => $source && (! $only || $key === $only), ARRAY_FILTER_USE_BOTH));
 exit(match ($argv[1] ?? '') {
     'batch' => $courier->batch(time() + 60 * (int) (getenv('MINUTES') ?: MINUTES)),
     'now' => $courier->now(),

@@ -2,7 +2,7 @@
 
 Looks up fares for Naulo, a private flight site for family and friends, and delivers them. It stores nothing.
 
-- `Collect`: the site starts it every hour. It takes that hour's questions, asks one at a time with a pause in between, and delivers all answers together, so the site can sleep meanwhile.
+- `Collect`: the site starts it every hour. It takes that hour's questions, asks one at a time with a pause in between, and delivers all answers together, so the site can sleep meanwhile. Aviasales runs beside the others in a job of its own; `gh workflow run collect.yml -f only=aviasales -f minutes=15` starts just that one.
 - `Now`: the site starts it when someone waits for an answer.
 
 A source that refuses is left alone, longer each time in a row. Bot checks are never worked around.

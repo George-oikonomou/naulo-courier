@@ -16,12 +16,33 @@ class Aviasales
             foreach ($data['data'] ?? [] as $f) {
                 $day = substr($f['departure_at'], 0, 10);
                 if ($day >= $p['date'] && $day <= $p['until']) {
-                    $rows[] = ['from' => $f['origin_airport'], 'to' => $f['destination_airport'], 'date' => $day, 'cabin' => 'economy', 'price' => $f['price'], 'url' => 'https://www.aviasales.com'.$f['link'],
+                    $rows[] = $this->ticket($f) + ['from' => $f['origin_airport'], 'to' => $f['destination_airport'], 'date' => $day, 'cabin' => 'economy', 'price' => $f['price'], 'url' => 'https://www.aviasales.com'.$f['link'],
                         'stops' => $f['transfers'], 'minutes' => $f['duration_to'] ?? null, 'airline' => $f['airline'], 'departs' => $f['departure_at']];
                 }
             }
         }
 
         return ['fares' => $rows];
+    }
+
+    /**
+     * What only the link tells: the day someone found this price, the arrival, and the whole time with the waits in it.
+     * The answer itself counts the hours in the air, which for a flight with stops is not how long it takes.
+     *
+     * @return array<string, mixed>
+     */
+    private function ticket(array $f): array
+    {
+        parse_str((string) parse_url($f['link'], PHP_URL_QUERY), $q);
+        $out = [];
+        if (preg_match('/^(\d\d)(\d\d)(20\d\d)$/', (string) ($q['search_date'] ?? ''), $m)) {
+            $out['seen'] = "$m[3]-$m[2]-$m[1]";
+        }
+        // Airline, departure and arrival in local time, minutes, airports.
+        if (preg_match('/^[A-Z0-9]{2}(\d{10})(\d{10})(\d{6})[A-Z]{6,}/', (string) ($q['t'] ?? ''), $m) && gmdate('Y-m-d\TH:i', (int) $m[1]) === substr($f['departure_at'], 0, 16) && (int) $m[3] > 0) {
+            return $out + ['arrives' => gmdate('Y-m-d\TH:i:s', (int) $m[2]), 'minutes' => (int) $m[3]];
+        }
+
+        return $out + ($f['transfers'] ? ['minutes' => null] : []);
     }
 }
