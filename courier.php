@@ -4,6 +4,7 @@
  * Asks the site what to look up, asks the sources, and delivers the answers by signed webhook.
  *
  *   php courier.php batch   the questions of a whole hour, delivered together so the site can sleep meanwhile
+ *   php courier.php photos  city pictures the site has no copy of yet
  *   php courier.php now     what people are waiting for, each answer at once, until nobody has asked for a while
  */
 
@@ -36,5 +37,6 @@ $courier = new Courier($http, new Webhook($http, $site, $secret), array_filter([
 exit(match ($argv[1] ?? '') {
     'batch' => $courier->batch(time() + 60 * (int) (getenv('MINUTES') ?: MINUTES)),
     'now' => $courier->now(),
+    'photos' => $courier->photos((int) (getenv('PHOTOS') ?: 150)),
     default => 1,
 });

@@ -4,11 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: aviasales, to ask nobody else
+        description: aviasales or photos, to do nothing else
         required: false
       minutes:
         description: How long to ask
         default: '50'
+      photos:
+        description: Most city pictures to bring
+        default: '150'
 permissions:
   contents: read
 jobs:
@@ -42,3 +45,15 @@ jobs:
           COLLECTOR_SECRET: ${{ secrets.COLLECTOR_SECRET }}
           ONLY: aviasales
           MINUTES: ${{ inputs.minutes }}
+  photos:
+    if: ${{ !inputs.only || inputs.only == 'photos' }}
+    concurrency: photos
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: php courier.php photos
+        env:
+          NAULO_URL: ${{ secrets.NAULO_URL }}
+          COLLECTOR_SECRET: ${{ secrets.COLLECTOR_SECRET }}
+          PHOTOS: ${{ inputs.photos }}

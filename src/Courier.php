@@ -73,6 +73,37 @@ class Courier
         return 0;
     }
 
+    /** Downloads city pictures from Wikimedia Commons, slowly, and delivers them together so the site can sleep meanwhile. */
+    public function photos(int $most): int
+    {
+        $work = $this->send('hooks/photos', ['want' => $most]);
+        if (! $work) {
+            return 1;
+        }
+        $this->http->pause = 1500;
+        $got = [];
+        foreach ($work['wanted'] as $photo) {
+            try {
+                $got[] = ['code' => $photo['code'], 'body' => base64_encode($this->http->get($photo['url']))];
+            } catch (SlowDown $e) {
+                self::say($e->getMessage()); // the rest is for another hour
+
+                break;
+            } catch (Throwable $e) {
+                self::say("$photo[code]: ".$e->getMessage());
+            }
+        }
+        $stored = $failed = 0;
+        foreach (array_chunk($got, 5) as $some) {
+            $done = $this->send('hooks/photos', ['photos' => $some]);
+            $stored += $done['stored'] ?? 0;
+            $failed += $done ? 0 : 1;
+        }
+        self::say(count($work['wanted']).' pictures wanted, '.count($got)." downloaded, $stored stored");
+
+        return $failed ? 1 : 0;
+    }
+
     /**
      * Asks one source until there is enough for one delivery. What was asked leaves $todo.
      *
